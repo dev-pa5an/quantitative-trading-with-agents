@@ -1,0 +1,4 @@
+streamlit
+watchdog
+google-adk
+litellm

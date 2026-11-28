@@ -1,0 +1,94 @@
+[
+  {
+    "id": "news_001",
+    "source": "Mock Twitter",
+    "timestamp": "2026-11-27T18:30:00",
+    "content": "NVIDIA is reportedly facing major leadership uncertainty following unexpected developments involving its CEO."
+  },
+  
+  {
+    "id": "news_012",
+    "source": "Mock Twitter",
+    "timestamp": "2026-11-28T08:15:00",
+    "content": "Apple futures tumbled this morning after unseasonable frost wiped out harvest yields across Washington orchards, sending pie makers scrambling ahead of the holiday rush."
+  },
+  {
+    "id": "news_013",
+    "source": "Market Pulse",
+    "timestamp": "2026-11-28T09:40:00",
+    "content": "Amazon deforestation reached a five-year low this quarter as new satellite monitoring and conservation funding helped protect vital rainforest ecosystems."
+  },
+  
+  {
+    "id": "news_002",
+    "source": "Mock Twitter",
+    "timestamp": "2026-11-23T14:15:00",
+    "content": "NVIDIA just confirmed co-founder Jensen Huang has been reinstated as CEO, sparking an immediate market rally after weeks of executive turmoil."
+  },
+  {
+    "id": "news_003",
+    "source": "Financial Wire",
+    "timestamp": "2026-11-27T09:45:00",
+    "content": "Apple is defying the broader November tech sell-off, holding onto a 31% year-to-date gain thanks to disciplined capital spending and strong on-device AI adoption."
+  },
+  {
+    "id": "news_004",
+    "source": "Mock Twitter",
+    "timestamp": "2026-11-26T16:20:00",
+    "content": "Amazon's massive $215 billion AI infrastructure bill is drawing scrutiny from investors, though the stock still leads most Magnificent Seven peers with an 8% gain in 2026."
+  },
+  {
+    "id": "news_005",
+    "source": "Market Pulse",
+    "timestamp": "2026-11-24T11:05:00",
+    "content": "Advanced Micro Devices shares plunged nearly 12% in Tuesday trading as renewed volatility hit semiconductor and AI infrastructure stocks."
+  },
+  {
+    "id": "news_006",
+    "source": "Financial Wire",
+    "timestamp": "2026-11-27T17:10:00",
+    "content": "Netflix climbed 2.56% to close at $60.93, outpacing the broader S&P 500 upswing and rebounding from recent technical chart pressure."
+  },
+  {
+    "id": "news_007",
+    "source": "Mock Twitter",
+    "timestamp": "2026-11-27T15:50:00",
+    "content": "Meta Platforms surged over 12% this past week, staging one of the sharpest recoveries among mega-cap tech stocks amid heavy AI capital expenditure debates."
+  },
+  {
+    "id": "news_008",
+    "source": "Market Pulse",
+    "timestamp": "2026-11-25T13:30:00",
+    "content": "Microsoft is facing investor pushback over its $135 billion data center spending spree, leaving the stock up just 3.6% on the year as cloud margins stay in focus."
+  },
+  {
+    "id": "news_009",
+    "source": "Mock Twitter",
+    "timestamp": "2026-11-26T10:15:00",
+    "content": "Alphabet shares remain down 14% for 2026 as Wall Street weighs whether its $159 billion capital expenditure push will pay off anytime soon."
+  },
+  {
+    "id": "news_010",
+    "source": "Financial Wire",
+    "timestamp": "2026-11-27T14:40:00",
+    "content": "Oracle gained 5.3% over the Thanksgiving trading week, riding a broader rebound across cloud and AI infrastructure providers."
+  },
+  {
+    "id": "news_011",
+    "source": "Mock Twitter",
+    "timestamp": "2026-11-26T19:00:00",
+    "content": "Tesla continues to lag in the red this year despite committing over $25 billion toward AI and robotics initiatives."
+  },
+  {
+    "id": "news_002",
+    "source": "Mock News Wire",
+    "timestamp": "2026-11-27T20:05:00",
+    "content": "Analysts say chip supply constraints could ease in the first quarter of next year."
+  },
+  {
+    "id": "news_003",
+    "source": "Mock Blog",
+    "timestamp": "2026-11-28T07:45:00",
+    "content": "A new open-source tool promises to cut model training costs by up to 30 percent."
+  }
+]
