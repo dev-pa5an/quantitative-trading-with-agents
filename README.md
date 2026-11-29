@@ -61,6 +61,8 @@ Responsibilities
 ```
 **Important: The agent should identify entities and tickers rather than simply searching for ticker-like text. For example, F could refer to Ford's ticker or simply the letter F in a sentence.**
 
+![Sentiment agent's sequence diagram](images/sentiment_agent_sequence_diagram.png)
+
 ### Agent 2 - Market Analysis Agent
 Description: Evaluate the potential financial impact of the news using available market data.
 
