@@ -1,0 +1,5 @@
+{
+  "max_position_weight_percent": 30,
+  "max_trade_size_percent": 10,
+  "min_cash_reserve_percent": 5
+}

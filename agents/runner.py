@@ -10,10 +10,15 @@ from google.genai import types
 
 from agents.market_agent import OUTPUT_KEY as MARKET_KEY
 from agents.market_agent import market_agent, normalize_market_analysis
+from agents.portfolio_agent import OUTPUT_KEY as PORTFOLIO_KEY
+from agents.portfolio_agent import normalize_portfolio_analysis, portfolio_agent
 from agents.sentiment_agent import OUTPUT_KEY as SENTIMENT_KEY
 from agents.sentiment_agent import normalize_analysis, parse_json_object, sentiment_agent
+from agents.trading_agent import OUTPUT_KEY as TRADING_KEY
+from agents.trading_agent import normalize_trading_proposal, trading_agent
 from tools.market_data_receiver import MarketDataNotFound
 from tools.market_tools import has_market_data
+from tools.portfolio_tools import has_wallet
 
 APP_NAME = "news_sentiment"
 USER_ID = "streamlit_user"
@@ -39,6 +44,49 @@ def format_market_request(item: dict, sentiment: dict, ticker: str) -> str:
         f"news content: {item.get('content', '')}\n\n"
         "Sentiment analysis of the news:\n"
         f"{json.dumps(sentiment, indent=2)}"
+    )
+
+
+def format_portfolio_request(
+    item: dict, sentiment: dict, market: dict, ticker: str, proposed_trade: dict = None
+) -> str:
+    if proposed_trade:
+        proposal = (
+            f"Proposed trade: {proposed_trade.get('action', '')} "
+            f"{proposed_trade.get('quantity', '')} shares of {ticker}"
+        )
+    else:
+        proposal = "Proposed trade: none given. Form your own first idea from the market analysis."
+    return (
+        f"Check what the user should do with {ticker} given this news, using their wallet and risk limits.\n\n"
+        f"ticker: {ticker}\n"
+        f"news id: {item.get('id', '')}\n"
+        f"news timestamp: {item.get('timestamp', '')}\n"
+        f"news content: {item.get('content', '')}\n\n"
+        f"{proposal}\n\n"
+        "Sentiment analysis:\n"
+        f"{json.dumps(sentiment, indent=2)}\n\n"
+        "Market analysis:\n"
+        f"{json.dumps(market, indent=2)}"
+    )
+
+
+def format_trading_request(
+    item: dict, sentiment: dict, market: dict, portfolio: dict, ticker: str
+) -> str:
+    return (
+        f"Make a trading proposal for {ticker} based on this news and the analyses below.\n\n"
+        f"ticker: {ticker}\n"
+        f"news id: {item.get('id', '')}\n"
+        f"news source: {item.get('source', '')}\n"
+        f"news timestamp: {item.get('timestamp', '')}\n"
+        f"news content: {item.get('content', '')}\n\n"
+        "Sentiment analysis (includes the identified companies and tickers):\n"
+        f"{json.dumps(sentiment, indent=2)}\n\n"
+        "Market analysis:\n"
+        f"{json.dumps(market, indent=2)}\n\n"
+        "Portfolio and risk analysis:\n"
+        f"{json.dumps(portfolio, indent=2)}"
     )
 
 
@@ -103,5 +151,60 @@ def analyze_market(news_item: dict, sentiment: dict, ticker: str) -> dict:
             MARKET_KEY,
             lambda text: normalize_market_analysis(parse_json_object(text), ticker, as_of),
             state={"ticker": ticker, "as_of": as_of},
+        )
+    )
+
+
+def analyze_portfolio(
+    news_item: dict, sentiment: dict, market: dict, ticker: str, proposed_trade: dict = None
+) -> dict:
+    """Run the portfolio & risk agent for one ticker and return its result dict.
+
+    Needs the ticker's market data file (for the price) and a wallet file; otherwise raises
+    FileNotFoundError without calling the LLM. `proposed_trade` is optional, for example
+    {"action": "BUY", "quantity": 5}; without it the agent forms its own first idea.
+    """
+    ticker = (ticker or "").strip().upper()
+    if not has_market_data(ticker):
+        raise MarketDataNotFound(f"No market data file found for {ticker!r}")
+    if not has_wallet():
+        raise FileNotFoundError("No wallet file found (expected data/wallet.csv)")
+
+    as_of = str(news_item.get("timestamp", ""))
+    return asyncio.run(
+        _run(
+            portfolio_agent,
+            format_portfolio_request(news_item, sentiment, market, ticker, proposed_trade),
+            PORTFOLIO_KEY,
+            lambda text: normalize_portfolio_analysis(parse_json_object(text), ticker, as_of),
+            state={"ticker": ticker, "as_of": as_of},
+        )
+    )
+
+
+def analyze_trade(
+    news_item: dict, sentiment: dict, market: dict, portfolio: dict, ticker: str
+) -> dict:
+    """Run the trading decision agent for one ticker and return the validated proposal.
+
+    Needs the ticker's market data file and a wallet file; otherwise raises
+    FileNotFoundError without calling the LLM. Raises ProposalRejected (a ValueError with an
+    `errors` list) when the proposal fails validation, so it never reaches the dashboard.
+    """
+    ticker = (ticker or "").strip().upper()
+    if not has_market_data(ticker):
+        raise MarketDataNotFound(f"No market data file found for {ticker!r}")
+    if not has_wallet():
+        raise FileNotFoundError("No wallet file found (expected data/wallet.csv)")
+
+    as_of = str(news_item.get("timestamp", ""))
+    news_id = str(news_item.get("id", ""))
+    return asyncio.run(
+        _run(
+            trading_agent,
+            format_trading_request(news_item, sentiment, market, portfolio, ticker),
+            TRADING_KEY,
+            lambda text: normalize_trading_proposal(parse_json_object(text), ticker, news_id, as_of),
+            state={"ticker": ticker, "as_of": as_of, "news_id": news_id},
         )
     )

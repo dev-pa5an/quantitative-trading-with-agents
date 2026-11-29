@@ -1,35 +1,35 @@
 [
   {
     "id": "news_001",
-    "source": "Mock Twitter",
+    "source": "Twitter",
     "timestamp": "2026-11-27T18:30:00",
     "content": "NVIDIA is reportedly facing major leadership uncertainty following unexpected developments involving its CEO."
   },
   
   {
+    "id": "news_003",
+    "source": "Financial Wire",
+    "timestamp": "2026-11-27T09:45:00",
+    "content": "Apple is defying the broader November tech sell-off, holding onto a 31% year-to-date gain thanks to disciplined capital spending and strong on-device AI adoption."
+  },
+  
+  {
     "id": "news_012",
-    "source": "Mock Twitter",
+    "source": "Twitter",
     "timestamp": "2026-11-28T08:15:00",
     "content": "Apple futures tumbled this morning after unseasonable frost wiped out harvest yields across Washington orchards, sending pie makers scrambling ahead of the holiday rush."
+  },
+  {
+    "id": "news_002",
+    "source": "Twitter",
+    "timestamp": "2026-11-23T14:15:00",
+    "content": "NVIDIA just confirmed co-founder Jensen Huang has been reinstated as CEO, sparking an immediate market rally after weeks of executive turmoil."
   },
   {
     "id": "news_013",
     "source": "Market Pulse",
     "timestamp": "2026-11-28T09:40:00",
     "content": "Amazon deforestation reached a five-year low this quarter as new satellite monitoring and conservation funding helped protect vital rainforest ecosystems."
-  },
-  
-  {
-    "id": "news_002",
-    "source": "Mock Twitter",
-    "timestamp": "2026-11-23T14:15:00",
-    "content": "NVIDIA just confirmed co-founder Jensen Huang has been reinstated as CEO, sparking an immediate market rally after weeks of executive turmoil."
-  },
-  {
-    "id": "news_003",
-    "source": "Financial Wire",
-    "timestamp": "2026-11-27T09:45:00",
-    "content": "Apple is defying the broader November tech sell-off, holding onto a 31% year-to-date gain thanks to disciplined capital spending and strong on-device AI adoption."
   },
   {
     "id": "news_004",
