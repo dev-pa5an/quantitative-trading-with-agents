@@ -96,3 +96,7 @@ The Market Analysis Agent might evaluate:
 }
 ```
 Initially, this agent can work with mock stock prices stored in CSV files.
+
+### Agent 3 - Portfolio Management Agent
+
+### Agent 4 - Trading Agent
