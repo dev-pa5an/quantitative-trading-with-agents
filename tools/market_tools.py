@@ -117,12 +117,18 @@ def compute_snapshot(ticker: str, as_of=None) -> dict:
 
 
 def _context(ticker: str, tool_context):
-    """Return (ticker, as_of) from session state, rejecting tickers other than the assigned one."""
+    """Return (ticker, as_of) from session state, rejecting tickers outside scope."""
     state = tool_context.state if tool_context is not None else {}
     assigned = state.get("ticker")
-    if assigned and str(ticker).strip().upper() != str(assigned).strip().upper():
+    req_upper = str(ticker).strip().upper()
+    if assigned and req_upper != str(assigned).strip().upper():
         raise ValueError(f"Only {assigned} is available in this analysis, not {ticker!r}.")
-    return (assigned or ticker), state.get("as_of")
+    allowed = state.get("allowed_tickers")
+    if not assigned and isinstance(allowed, (list, tuple, set)):
+        allowed_set = {str(t).strip().upper() for t in allowed}
+        if allowed_set and req_upper not in allowed_set:
+            raise ValueError(f"Ticker {ticker!r} is not in allowed_tickers {sorted(allowed_set)}.")
+    return (assigned or req_upper or ticker), state.get("as_of")
 
 
 def get_market_snapshot(ticker: str, tool_context: ToolContext) -> dict:
@@ -174,6 +180,124 @@ def get_price_history(ticker: str, hours: int, tool_context: ToolContext) -> dic
         {"time": t.isoformat(), "close": _r(c)} for t, c in zip(df["timestamp"], df["close"])
     ]
     return {"ticker": symbol.upper(), "hours": hours, "points": points}
+
+
+def compute_technical_indicators(ticker: str, as_of=None) -> dict:
+    """Compute technical indicators from the CSV price history strictly up to `as_of`.
+
+    Uses a 30-day (720h) window from market_data_receiver so all indicators remain
+    point-in-time safe and work even when external AI Trading APIs are unavailable.
+    """
+    md = market_data_receiver(ticker, end=as_of, hours=720)
+    df = md["data"].copy()
+    closes = df["close"].astype(float)
+    current = float(closes.iloc[-1])
+    n = len(closes)
+
+    def sma(window: int):
+        return _r(closes.tail(window).mean()) if n >= window else None
+
+    def ema(span: int):
+        return _r(closes.ewm(span=span, adjust=False).mean().iloc[-1]) if n >= span else None
+
+    def rsi(period: int):
+        if n < period + 1:
+            return None
+        delta = closes.diff()
+        gain = delta.clip(lower=0.0).ewm(alpha=1.0 / period, adjust=False).mean()
+        loss = (-delta.clip(upper=0.0)).ewm(alpha=1.0 / period, adjust=False).mean()
+        last_loss = float(loss.iloc[-1])
+        if last_loss == 0:
+            return 100.0 if float(gain.iloc[-1]) > 0 else 50.0
+        rs = float(gain.iloc[-1]) / last_loss
+        return _r(100.0 - (100.0 / (1.0 + rs)))
+
+    sma_5 = sma(5)
+    sma_10 = sma(10)
+    sma_20 = sma(20)
+    ema_5 = ema(5)
+    ema_12 = ema(12)
+    rsi_14 = rsi(14)
+    rsi_7 = rsi(7)
+
+    macd_val, macd_sig, macd_hist = None, None, None
+    if n >= 26:
+        ema12_s = closes.ewm(span=12, adjust=False).mean()
+        ema26_s = closes.ewm(span=26, adjust=False).mean()
+        macd_series = ema12_s - ema26_s
+        sig_series = macd_series.ewm(span=9, adjust=False).mean()
+        macd_val = _r(macd_series.iloc[-1], 3)
+        macd_sig = _r(sig_series.iloc[-1], 3)
+        macd_hist = _r(macd_series.iloc[-1] - sig_series.iloc[-1], 3)
+
+    bb_window = 20 if n >= 20 else (10 if n >= 10 else None)
+    bb_upper = bb_lower = bb_pct_b = None
+    if bb_window:
+        tail = closes.tail(bb_window)
+        mean = float(tail.mean())
+        std = float(tail.std(ddof=0))
+        bb_upper = _r(mean + 2 * std)
+        bb_lower = _r(mean - 2 * std)
+        if std > 0:
+            bb_pct_b = _r((current - (mean - 2 * std)) / (4 * std), 3)
+
+    atr_14 = None
+    if n >= 15 and {"high", "low"}.issubset(df.columns):
+        high = df["high"].astype(float)
+        low = df["low"].astype(float)
+        prev_close = closes.shift(1)
+        tr = pd.concat(
+            [(high - low).abs(), (high - prev_close).abs(), (low - prev_close).abs()],
+            axis=1,
+        ).max(axis=1)
+        atr_14 = _r(tr.rolling(14).mean().iloc[-1])
+
+    trend = "neutral"
+    ref_ma = sma_10 or sma_5
+    if ref_ma is not None:
+        if current > ref_ma * 1.01:
+            trend = "bullish"
+        elif current < ref_ma * 0.99:
+            trend = "bearish"
+
+    return {
+        "ticker": md["ticker"],
+        "as_of": df["timestamp"].iloc[-1].isoformat(),
+        "bars_available": int(n),
+        "current_price": _r(current),
+        "sma_5": sma_5,
+        "sma_10": sma_10,
+        "sma_20": sma_20,
+        "ema_5": ema_5,
+        "ema_12": ema_12,
+        "rsi_7": rsi_7,
+        "rsi_14": rsi_14,
+        "macd": macd_val,
+        "macd_signal": macd_sig,
+        "macd_hist": macd_hist,
+        "bollinger_window": bb_window,
+        "bollinger_upper": bb_upper,
+        "bollinger_lower": bb_lower,
+        "bollinger_pct_b": bb_pct_b,
+        "atr_14": atr_14,
+        "short_term_trend": trend,
+    }
+
+
+def get_technical_indicators(ticker: str, tool_context: ToolContext) -> dict:
+    """Compute technical indicators (SMA, EMA, RSI, Bollinger Bands, ATR, MACD) from local CSV data.
+
+    All calculations are strictly capped at the news timestamp. Missing longer-window
+    indicators return null when the CSV history has fewer bars than the window.
+
+    Args:
+        ticker: Stock symbol, e.g. "NVDA".
+    """
+    try:
+        symbol, as_of = _context(ticker, tool_context)
+        return compute_technical_indicators(symbol, as_of)
+    except (FileNotFoundError, ValueError) as e:
+        return {"error": str(e)}
 import pandas as pd
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"

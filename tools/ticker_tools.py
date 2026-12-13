@@ -106,18 +106,25 @@ def search_tickers(query: str, max_results: int = 3, path: Path = TICKERS_FILE) 
 def stock_ticker_finder(company_name: str) -> dict:
     """Look up the stock ticker of a company in the local list of popular tickers.
 
-    Use this whenever you are not fully sure of a company's ticker symbol, instead of
-    guessing. An empty "matches" list means no ticker was found, so the ticker should
-    be null.
+    Use this ONLY after verifying from context that the entity is a publicly traded
+    company (NOT a fruit/crop/agricultural commodity, geographic region, or common word).
+    An empty "matches" list means no ticker was found, so the ticker should be null.
 
     Args:
         company_name: Name of the company to look up, e.g. "NVIDIA" or "Ford Motor".
 
     Returns:
-        A dict with "query" and "matches". Each match has "ticker", "company_name",
-        "match_type" and "confidence" (0 to 1). Higher confidence is a better match.
+        A dict with "query", "matches", and a "disambiguation_note". Each match has "ticker",
+        "company_name", "match_type" and "confidence" (0 to 1).
     """
     try:
-        return search_tickers(company_name)
+        res = search_tickers(company_name)
+        if res.get("matches"):
+            res["disambiguation_note"] = (
+                "Verify from the news context that the text actually refers to the listed "
+                "corporation (and its business sector), not a homonym such as a fruit, "
+                "agricultural commodity, river/rainforest, or common English word."
+            )
+        return res
     except (FileNotFoundError, ValueError) as e:
         return {"query": company_name, "matches": [], "error": str(e)}

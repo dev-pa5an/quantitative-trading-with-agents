@@ -1,9 +1,14 @@
 import html
+import uuid
 from datetime import datetime
 
 import streamlit as st
 
-from agents.runner import analyze_market, analyze_news, analyze_portfolio, analyze_trade
+from agents.runner import (
+    compact_market_for_prompt,
+    run_quantara_pipeline,
+)
+from tools.ai_trading_adapter import is_ai_trading_configured
 from tools.market_chart import build_price_chart
 from tools.market_data_receiver import market_data_receiver
 from tools.market_tools import has_market_data
@@ -41,6 +46,23 @@ def tickers_with_data(sentiment_result: dict) -> list:
 
 def show_news_sidebar():
     with st.sidebar:
+        st.subheader("🤖 Analysis Mode")
+        configured = is_ai_trading_configured()
+        st.session_state.use_ai_trading = st.toggle(
+            "Enable AI Trading (TradingAgents)",
+            value=st.session_state.get("use_ai_trading", configured),
+            disabled=not configured,
+            help="Combines local CSV data with TradingAgents technicals, SEC fundamentals, and Bull/Bear debate.",
+        )
+        st.session_state.use_ai_trading_cache = st.checkbox(
+            "Use cached AI Trading reports",
+            value=st.session_state.get("use_ai_trading_cache", True),
+            disabled=not st.session_state.use_ai_trading,
+        )
+        if not configured:
+            st.caption("TradingAgents clone not detected at ../TradingAgents (.venv missing).")
+        st.divider()
+
         st.title("📰 News History")
         st.caption(f"{len(st.session_state.shown_news)} news articles")
 
@@ -134,7 +156,7 @@ def show_one_market_result(run: dict):
         st.warning(f"Market analysis for {run['ticker']} failed: {run['error']}")
         return
     r = run["result"]
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3, c4 = st.columns(4)
     price, change = r.get("current_price"), r.get("recent_change_percent")
     c1.metric(
         "Price",
@@ -143,8 +165,51 @@ def show_one_market_result(run: dict):
     )
     c2.metric("News impact", r["news_impact"].replace("_", " ").title())
     c3.metric("Horizon", r["time_horizon"].replace("_", " ").title())
+    c4.metric("AI Trading", r.get("ai_trading_signal") or "CSV-only")
     st.progress(r["confidence"], text=f"Confidence {r['confidence']:.0%}")
-    st.json(r)
+    st.write(r["reasoning"])
+
+    if r.get("bull_bear_summary") and r["bull_bear_summary"] != "Not available":
+        st.caption(f"Bull/Bear synthesis: {r['bull_bear_summary']}")
+
+    tech = r.get("technical_indicators") or {}
+    ai = r.get("ai_trading") or {}
+    tabs_to_show = []
+    if tech:
+        tabs_to_show.append("CSV Technicals")
+    if ai.get("available"):
+        tabs_to_show.extend(["Bull/Bear & Decision", "TradingAgents Technicals", "SEC Fundamentals"])
+    tabs_to_show.append("Raw JSON")
+
+    for label, tab in zip(tabs_to_show, st.tabs(tabs_to_show)):
+        with tab:
+            if label == "CSV Technicals":
+                t1, t2, t3 = st.columns(3)
+                t1.metric("Outlook", str(r.get("technical_outlook", "neutral")).title())
+                t2.metric("RSI (14)", "n/a" if tech.get("rsi_14") is None else f"{tech['rsi_14']:.1f}")
+                t3.metric("SMA (10)", "n/a" if tech.get("sma_10") is None else f"{tech['sma_10']:,.2f}")
+                st.json(tech)
+            elif label == "Bull/Bear & Decision":
+                src = "cached" if ai.get("from_cache") else f"live ({ai.get('elapsed_seconds', '?')}s)"
+                st.caption(f"TradingAgents · {ai.get('trade_date')} · {src} · Rating: {ai.get('signal')}")
+                if ai.get("final_trade_decision"):
+                    st.markdown("**Final Trade Decision**")
+                    st.markdown(ai["final_trade_decision"])
+                if ai.get("investment_plan"):
+                    st.markdown("**Research Manager Synthesis**")
+                    st.markdown(ai["investment_plan"])
+                if ai.get("bull_case"):
+                    with st.expander("Bull Researcher Case"):
+                        st.markdown(ai["bull_case"])
+                if ai.get("bear_case"):
+                    with st.expander("Bear Researcher Case"):
+                        st.markdown(ai["bear_case"])
+            elif label == "TradingAgents Technicals":
+                st.markdown(ai.get("market_report") or "_No technical report._")
+            elif label == "SEC Fundamentals":
+                st.markdown(ai.get("fundamentals_report") or "_No fundamentals report._")
+            else:
+                st.json(compact_market_for_prompt(r))
 
 
 def show_market_analysis(runs: list, sentiment_result: dict, expanded: bool):
@@ -400,6 +465,12 @@ if "portfolio_analyses" not in st.session_state:
 #   tickers whose market and portfolio analyses succeeded
 if "trading_proposals" not in st.session_state:
     st.session_state.trading_proposals = {}
+if "orchestration_traces" not in st.session_state:
+    st.session_state.orchestration_traces = {}
+if "guardrail_alerts" not in st.session_state:
+    st.session_state.guardrail_alerts = {}
+if "adk_session_id" not in st.session_state:
+    st.session_state.adk_session_id = f"streamlit-{uuid.uuid4().hex}"
 #   decisions / decision_errors / news_status: the user's Proceed / Cancel choices (tools/review_flow.py)
 init_review_state(st.session_state)
 
@@ -466,7 +537,7 @@ with header_right:
 shown = st.session_state.shown_news[-1:]
 
 for i, item in enumerate(shown, start=len(st.session_state.shown_news) - 1):
-    is_current = i == len(shown) - 1
+    is_current = i == len(st.session_state.shown_news) - 1
     source = html.escape(str(item.get("source", "Unknown source")))
     content = html.escape(str(item.get("content", "")))
     news_id = html.escape(str(item.get("id", "")))
@@ -506,18 +577,42 @@ for i, item in enumerate(shown, start=len(st.session_state.shown_news) - 1):
     portfolio_box = st.container()  # row 3, full width
     trading_box = st.container()  # row 4, full width
 
-    # Step 1: the news card is already on screen. The sentiment agent runs now; the chart
-    # can only be drawn once it has identified the company/ticker.
-    analysis = st.session_state.analyses.get(i)
-    if analysis is None:
+    # Single ADK multi-agent orchestration run (Coordinator -> Sentiment -> Parallel/Sequential -> Loop).
+    if i not in st.session_state.analyses:
         with chart_box:
-            with st.spinner("Analyzing the news and identifying companies..."):
+            with st.spinner("Running ADK multi-agent pipeline..."):
                 try:
-                    analysis = {"result": analyze_news(item)}
-                except Exception as e:  # missing API key, network error, bad model output...
-                    analysis = {"error": str(e)}
-        st.session_state.analyses[i] = analysis
+                    orchestrated = run_quantara_pipeline(
+                        item,
+                        use_ai_trading=st.session_state.get("use_ai_trading", True),
+                        use_ai_trading_cache=st.session_state.get("use_ai_trading_cache", True),
+                        session_id=st.session_state.adk_session_id,
+                        on_sentiment=lambda s: show_market_charts(s, item),
+                    )
+                except Exception as e:
+                    orchestrated = {
+                        "sentiment": {"error": str(e)},
+                        "market_runs": [],
+                        "portfolio_runs": [],
+                        "trading_runs": [],
+                        "orchestration_trace": ["quantaraCoordinator"],
+                        "prompt_injection_blocked": False,
+                        "guardrail_reasons": [],
+                    }
+        st.session_state.analyses[i] = orchestrated["sentiment"]
+        st.session_state.market_analyses[i] = orchestrated["market_runs"]
+        st.session_state.portfolio_analyses[i] = orchestrated["portfolio_runs"]
+        st.session_state.trading_proposals[i] = orchestrated["trading_runs"]
+        st.session_state.orchestration_traces[i] = orchestrated.get("orchestration_trace", [])
+        if orchestrated.get("prompt_injection_blocked"):
+            st.session_state.guardrail_alerts[i] = orchestrated.get("guardrail_reasons", [])
+    else:
+        analysis = st.session_state.analyses.get(i)
+        if isinstance(analysis, dict) and "result" in analysis:
+            with chart_box:
+                show_market_charts(analysis["result"], item)
 
+    analysis = st.session_state.analyses.get(i)
     if "error" in analysis:
         with chart_box:
             st.caption("No chart: the news analysis did not complete.")
@@ -527,85 +622,28 @@ for i, item in enumerate(shown, start=len(st.session_state.shown_news) - 1):
             st.info("Market analysis skipped: it needs the sentiment analysis first.")
         continue
 
+    if i in st.session_state.guardrail_alerts:
+        reasons = ", ".join(st.session_state.guardrail_alerts[i])
+        st.error(f"🛡️ Input safety guardrail blocked suspected prompt injection ({reasons}).")
+
     sentiment = analysis["result"]
-    with chart_box:
-        show_market_charts(sentiment, item)
     with sentiment_col:
         show_sentiment(sentiment, expanded=is_current)
 
-    # Step 2: the market agent runs only for tickers that have a market data file.
-    runs = st.session_state.market_analyses.get(i)
-    if runs is None:
-        runs = []
-        valid = tickers_with_data(sentiment)
-        if valid:
-            with market_col:
-                with st.spinner(f"Analyzing market impact for {', '.join(valid)}..."):
-                    for ticker in valid:
-                        try:
-                            runs.append(
-                                {"ticker": ticker, "result": analyze_market(item, sentiment, ticker)}
-                            )
-                        except Exception as e:  # missing key, network error, bad model output...
-                            runs.append({"ticker": ticker, "error": str(e)})
-        st.session_state.market_analyses[i] = runs
+    market_runs = st.session_state.market_analyses.get(i, [])
     with market_col:
-        show_market_analysis(runs, sentiment, expanded=is_current)
+        show_market_analysis(market_runs, sentiment, expanded=is_current)
 
-    # Step 3: the portfolio & risk agent runs for each ticker whose market analysis succeeded,
-    # and only if there is a wallet.
-    market_runs = runs
-    portfolio_runs = st.session_state.portfolio_analyses.get(i)
-    if portfolio_runs is None:
-        portfolio_runs = []
-        ready = [m for m in market_runs if "result" in m] if has_wallet() else []
-        if ready:
-            with portfolio_box:
-                with st.spinner("Checking the trade against your portfolio and risk limits..."):
-                    for m in ready:
-                        try:
-                            portfolio_runs.append(
-                                {
-                                    "ticker": m["ticker"],
-                                    "result": analyze_portfolio(
-                                        item, sentiment, m["result"], m["ticker"]
-                                    ),
-                                }
-                            )
-                        except Exception as e:  # missing key, network error, bad model output...
-                            portfolio_runs.append({"ticker": m["ticker"], "error": str(e)})
-        st.session_state.portfolio_analyses[i] = portfolio_runs
+    portfolio_runs = st.session_state.portfolio_analyses.get(i, [])
     with portfolio_box:
         show_portfolio_analysis(portfolio_runs, market_runs, expanded=is_current)
 
-    # Step 4: the trading agent combines everything into one proposal per ticker. Only proposals
-    # that pass validation are shown; the others appear as "blocked" with the reasons.
-    trading_runs = st.session_state.trading_proposals.get(i)
-    if trading_runs is None:
-        trading_runs = []
-        market_by_ticker = {m["ticker"]: m["result"] for m in market_runs if "result" in m}
-        ready = [p for p in portfolio_runs if "result" in p and p["ticker"] in market_by_ticker]
-        if ready:
-            with trading_box:
-                with st.spinner("Preparing the trading proposal..."):
-                    for p in ready:
-                        ticker = p["ticker"]
-                        try:
-                            trading_runs.append(
-                                {
-                                    "ticker": ticker,
-                                    "result": analyze_trade(
-                                        item, sentiment, market_by_ticker[ticker], p["result"], ticker
-                                    ),
-                                }
-                            )
-                        except ProposalRejected as e:
-                            trading_runs.append({"ticker": ticker, "blocked": e.errors})
-                        except Exception as e:  # missing key, network error, bad model output...
-                            trading_runs.append({"ticker": ticker, "error": str(e)})
-        st.session_state.trading_proposals[i] = trading_runs
+    trading_runs = st.session_state.trading_proposals.get(i, [])
     with trading_box:
         show_trading_proposal(trading_runs, portfolio_runs, i, item, active=is_current)
+        trace = st.session_state.orchestration_traces.get(i)
+        if trace:
+            st.caption("ADK orchestration flow: " + " → ".join(trace))
 
 if not shown and not st.session_state.no_more_news:
     st.caption("Press “Read news” to load the first story.")

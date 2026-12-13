@@ -1,96 +1,109 @@
-# Quantitative Trading with Agents
+# Quantara — Your All-in-One End-to-End Trading Partner
 
-## 1. Project Overview
+**Quantara** is an event-driven, human-in-the-loop multi-agent trading assistant built with **Google ADK**, **Python**, and **Streamlit**. Instead of juggling news feeds, price charts, technical indicators, fundamental reports, and spreadsheet risk checks by hand, Quantara takes a breaking headline from raw text to a **risk-checked, human-approved trade execution** in one unified dashboard.
 
-Build a **multi-agent AI trading assistant** using Google ADK, Python, and Streamlit. The system analyzes financial news and social media posts, identifies relevant companies and stocks, evaluates sentiment and potential market impact, and generates trading recommendations based on the user's current portfolio.
+> **Important:** Quantara is a simulated research and decision-support prototype. It never places live brokerage orders or executes trades without explicit human confirmation.
 
-The system will **not execute trades automatically**. Instead, it proposes trades and waits for the human user to approve or reject them through a Streamlit dashboard.
+---
 
-Initially, the project will use mock news data and CSV files to simulate market data and portfolio management.
+## Why Quantara Beats Manual Research
 
-## 2. System Architecture
+- **Context Over Keywords:** Traditional scanners trigger false alerts whenever a word looks like a ticker. Quantara understands meaning—separating *Apple Inc.* (`AAPL`) from *apple orchards*, and *Amazon.com* (`AMZN`) from the *Amazon rainforest*.
+- **Zero Lookahead Bias:** Every price snapshot and technical indicator is strictly capped at the news timestamp (`as_of`), preventing accidental peeking at future market prices.
+- **Built-In Risk Discipline:** Even if news sounds exciting, Python-enforced portfolio guardrails cap position weights, protect cash reserves, block short selling, and recall your recent trade history before any proposal reaches your screen.
+- **Seconds Instead of Tabs:** Sentiment, 48-hour price action, technicals (`RSI`, `SMA`, `EMA`, `MACD`, Bollinger Bands, `ATR`), optional `TradingAgents` Bull/Bear debate, and position sizing are synthesized automatically—leaving you to make the final **Proceed** or **Cancel** call.
 
-The system consists of six main components:
-1. News & Social Media Feed – Provides news articles, tweets, and social media posts.
-2. Sentiment Analysis Agent – Analyzes sentiment and identifies relevant companies and stock symbols.
-3. Market Analysis Agent – Evaluates the market impact of the news using stock prices and relevant information.
-4. Portfolio & Risk Agent – Analyzes the user's wallet, available cash, holdings, and risk constraints.
-5. Trading Decision Agent – Combines the findings and generates a trading proposal.
-6. Human-in-the-Loop Dashboard – Allows the user to approve or reject the proposed trade.
-Google ADK manages the agent workflow, while Streamlit acts as the user interface and human approval layer.
+---
 
-## 3. Agents and Tools
+## How AI Reads the News (Sample Headlines)
 
-### Tool 1 - news_feed.py | Deliver one news item at a time to the agent workflow.
-```json
-{
-  "id": "news_001",
-  "source": "Mock Twitter",
-  "timestamp": "2026-11-27T18:30:00",
-  "content": "NVIDIA is reportedly facing major leadership uncertainty following unexpected developments involving its CEO."
-}
+### Sample 1 — Actionable Corporate Catalyst (`news_001`)
+> *"NVIDIA is reportedly facing major leadership uncertainty following unexpected developments involving its CEO."*
+- **AI Entity & Ticker Resolution:** Identifies **NVIDIA** (`NVDA`, `company`), flags speculative wording (*"reportedly"*), and scores sentiment negative.
+- **Downstream Flow:** Pulls `NVDA` point-in-time prices/technicals (plus optional `TradingAgents` Bull/Bear & SEC fundamentals), checks your `NVDA` exposure against portfolio limits, and produces a sized `SELL` / `HOLD` proposal for your review.
+
+### Sample 2 — Smart Homonym Disambiguation (`news_012`)
+> *"Apple futures tumbled this morning after unseasonable frost wiped out harvest yields across Washington orchards, sending pie makers scrambling ahead of the holiday rush."*
+- **AI Entity & Ticker Resolution:** Recognizes this is **agriculture / fruit**, not **Apple Inc.** (`AAPL`).
+- **Downstream Flow:** Keeps `ticker: null` and short-circuits cleanly—no wasted market analysis, no false `AAPL` trade proposal.
+
+---
+
+## Multi-Agent Team & Responsibilities
+
+Quantara coordinates specialized Google ADK agents over a shared session (`agents/orchestrator.py`) using a **Coordinator + Parallel Fan-Out + Sequential Pipeline + Generator–Critic Loop** pattern:
+
+| Agent | Role & Brief Task Summary |
+| :--- | :--- |
+| **`quantaraCoordinator`** | **Orchestrator / Router:** Runs sentiment first, filters supported stocks, short-circuits non-financial stories, fans out multiple tickers in parallel (`ParallelAgent`), and aggregates results. |
+| **`sentimentAgent`** | **News & Disambiguation Analyst:** Summarizes headlines, separates real companies from homonyms, resolves tickers via `stock_ticker_finder`, scores sentiment/impact, and blocks prompt injection. |
+| **`marketAgent`** | **Market & Technical Analyst:** Analyzes point-in-time CSV prices, volatility, and technicals (`RSI`, `SMA`, `EMA`, `MACD`, `ATR`, Bollinger Bands), optionally enriched by `TradingAgents` (SEC fundamentals & Bull/Bear debate). |
+| **`portfolioAgent`** | **Portfolio & Risk Gate:** Inspects wallet holdings, cash reserves, risk limits, and episodic trade history (`trade_history.csv`) to recommend a bounded `BUY`, `SELL`, or `HOLD` size. |
+| **`tradingAgent`** | **Proposal Synthesizer:** Combines sentiment, market, portfolio, and recent trade context into one structured trade proposal inside a bounded retry loop. |
+| **`proposalValidator`** | **Deterministic Critic:** Verifies schema, prices, math, and hard risk limits in Python—giving `tradingAgent` one chance to self-correct before blocking invalid proposals. |
+
+---
+
+## Data Used
+
+All sample data lives in `data/`:
+- `data/news_feed.json` — Timestamped mock news & social posts (`news_001`–`news_015`).
+- `data/stock_tickers.csv` — Company-to-ticker reference table.
+- `data/market_data/<TICKER>_market_data.csv` — Historical OHLCV bars (`NVDA`, `AAPL`, `AMZN`, `ANT`).
+- `data/portfolio.csv` — Simulated holdings and `CASH` balance.
+- `data/risk_limits.json` — Risk caps (`max_position_weight_percent: 30%`, `max_trade_size_percent: 10%`, `min_cash_reserve_percent: 5%`).
+- `data/trade_history.csv` — Audit log of executed and rejected proposals (also used as episodic memory).
+- `data/ai_trading_cache/` — Cached `TradingAgents` technical, fundamental, and Bull/Bear debate reports.
+
+---
+
+## Order Execution & Human-in-the-Loop
+
+Quantara never executes a `BUY` or `SELL` automatically (`requires_human_approval: true`):
+1. Review the news card, 48h price chart, agent analyses, and proposed quantity/price on the Streamlit dashboard.
+2. Click **Proceed with Trade** to execute, or **Cancel Trade** to reject:
+   - **On Proceed:** `execute_trade` revalidates the proposal against current cash, shares owned, risk limits, and point-in-time market price, atomically updates `data/portfolio.csv`, and appends an `EXECUTED` record to `data/trade_history.csv`.
+   - **On Cancel:** The wallet stays untouched and a `REJECTED` entry is logged to `data/trade_history.csv`.
+
+---
+
+## How to Run
+
+### 1. Configure Environment (`.env`)
+Copy `.env.example` to `.env` inside `quantitative-trading-with-agents/` and fill in your credentials:
+
+```bash
+cp .env.example .env
 ```
-**The news feed should send one item to the analysis workflow at a time, controlled by the user through the dashboard.**
 
-### Agent 1 - News & Sentiment Analysis Agent
-Description: Understand the content of a news item and determine its sentiment and financial relevance.\
+Contents of [`.env.example`](.env.example):
+```dotenv
+# Required LLM configuration for Quantara (LiteLLM / Google ADK)
+MODEL=openai/your-model-name
+API_BASE_URL=https://your-llm-endpoint.example/v1
+LEHMUS_API_KEY=your-api-key-here
 
-Responsibilities
-- Summarize the news.
-- Identify the companies, organizations, products, or industries mentioned.
-- Identify associated stock tickers.
-- Determine the sentiment toward each relevant company.
-- Assess the potential market impact.
-- Distinguish between positive, negative, and neutral information.
-
-```json
-{
-  "summary": "The post reports possible leadership uncertainty at NVIDIA.",
-  "entities": [
-    {
-      "name": "NVIDIA",
-      "ticker": "NVDA",
-      "entity_type": "company"
-    }
-  ],
-  "sentiment": "negative",
-  "sentiment_score": -0.82,
-  "impact_level": "high",
-  "reasoning": "Leadership uncertainty could negatively affect investor confidence."
-}
+# Optional: override auto-detected sibling TradingAgents checkout (../TradingAgents)
+# TRADINGAGENTS_REPO_DIR=../TradingAgents
+# TRADINGAGENTS_PYTHON=../TradingAgents/.venv/bin/python
 ```
-**Important: The agent should identify entities and tickers rather than simply searching for ticker-like text. For example, F could refer to Ford's ticker or simply the letter F in a sentence.**
 
-### Agent 2 - Market Analysis Agent
-Description: Evaluate the potential financial impact of the news using available market data.
+*(Optional)* If you also want live **AI Trading (`TradingAgents`)** runs beyond the included cache in `data/ai_trading_cache/`, set up the sibling `../TradingAgents/.venv` environment; otherwise Quantara runs smoothly with CSV technicals and cached reports.
 
-Responsibilities
-- Retrieve current or simulated stock prices.
-- Analyze recent stock price movements.
-- Evaluate the relevance of the news to the identified companies.
-- Assess whether the sentiment is likely to have a short-term or long-term impact.
-- Consider whether the news impact may already be reflected in the stock price.
-- Produce a market impact assessment.
+### 2. Launch the Dashboard
+From `quantitative-trading-with-agents/`:
 
-Example
-If the sentiment agent identifies negative news regarding NVIDIA:
-
-The Market Analysis Agent might evaluate:
-- Current NVIDIA share price.
-- Recent price changes.
-- Historical volatility.
-- News impact severity.
-- Whether the event is likely to create short-term uncertainty.
-
-```json
-{
-  "ticker": "NVDA",
-  "current_price": 180.50,
-  "recent_change_percent": -2.4,
-  "news_impact": "potentially_negative",
-  "time_horizon": "short_term",
-  "confidence": 0.76,
-  "reasoning": "Negative leadership-related news combined with recent price weakness may increase short-term downside risk."
-}
+```bash
+../.venv/bin/streamlit run myapp.py
 ```
-Initially, this agent can work with mock stock prices stored in CSV files.
+
+Click **Read news** to step through the news feed and approve or cancel proposals in real time.
+
+### 3. Run Tests & Evaluation
+```bash
+# Deterministic unit & ADK orchestration tests (offline)
+../.venv/bin/python -m unittest discover -s tests -v
+
+# Chronological strategy evaluation vs. Buy-and-Hold (requires live LLM access)
+../.venv/bin/python eval/evaluate_quantara.py --limit 5
+```

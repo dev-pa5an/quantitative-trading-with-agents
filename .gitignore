@@ -1,4 +1,18 @@
+# Environment & secrets
 .env
+.env.*
+!.env.example
+
+# Virtual environments & Python caches
 .venv/
-__pycache__
-README.md
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS & editor artifacts
+.DS_Store
+*.tmp
+
+# Optional external TradingAgents checkout
+TradingAgents/

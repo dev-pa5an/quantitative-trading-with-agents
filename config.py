@@ -1,8 +1,9 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from google.adk.models.lite_llm import LiteLlm
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 model = LiteLlm(
     model=os.environ.get("MODEL"),
