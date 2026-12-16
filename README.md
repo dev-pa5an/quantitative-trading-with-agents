@@ -73,6 +73,8 @@ Quantara never executes a `BUY` or `SELL` automatically (`requires_human_approva
 Copy `.env.example` to `.env` inside `quantitative-trading-with-agents/` and fill in your credentials:
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
 cp .env.example .env
 ```
 
@@ -94,7 +96,7 @@ LEHMUS_API_KEY=your-api-key-here
 From `quantitative-trading-with-agents/`:
 
 ```bash
-../.venv/bin/streamlit run myapp.py
+streamlit run myapp.py
 ```
 
 Click **Read news** to step through the news feed and approve or cancel proposals in real time.
@@ -102,8 +104,8 @@ Click **Read news** to step through the news feed and approve or cancel proposal
 ### 3. Run Tests & Evaluation
 ```bash
 # Deterministic unit & ADK orchestration tests (offline)
-../.venv/bin/python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v
 
 # Chronological strategy evaluation vs. Buy-and-Hold (requires live LLM access)
-../.venv/bin/python eval/evaluate_quantara.py --limit 5
+python eval/evaluate_quantara.py --limit 5
 ```
