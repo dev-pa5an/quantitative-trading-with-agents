@@ -85,6 +85,10 @@ MODEL=openai/your-model-name
 API_BASE_URL=https://your-llm-endpoint.example/v1
 LEHMUS_API_KEY=your-api-key-here
 
+# Recommended Model Choices are as follows
+MODEL=openai/jwwqblcgkizlhxjjbkcp
+API_BASE_URL=https://api.lehmus-ai.oulu.fi/v1
+
 # Optional: override auto-detected sibling TradingAgents checkout (../TradingAgents)
 # TRADINGAGENTS_REPO_DIR=../TradingAgents
 # TRADINGAGENTS_PYTHON=../TradingAgents/.venv/bin/python
