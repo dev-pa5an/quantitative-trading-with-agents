@@ -31,7 +31,7 @@
 - **AI Entity & Ticker Resolution:** Recognizes this is **agriculture / fruit**, not **Apple Inc.** (`AAPL`).
 - **Downstream Flow:** Keeps `ticker: null` and short-circuits cleanly—no wasted market analysis, no false `AAPL` trade proposal.
 
-![Quantara Dashboard](assets/sample2.png)
+![Sample 2](images/sample2.png)
 
 ---
 
@@ -71,7 +71,7 @@ Quantara never executes a `BUY` or `SELL` automatically (`requires_human_approva
    - **On Proceed:** `execute_trade` revalidates the proposal against current cash, shares owned, risk limits, and point-in-time market price, atomically updates `data/portfolio.csv`, and appends an `EXECUTED` record to `data/trade_history.csv`.
    - **On Cancel:** The wallet stays untouched and a `REJECTED` entry is logged to `data/trade_history.csv`.
 
-![Quantara Dashboard](assets/orderExecution.png)
+![Order Execution](images/orderExecution.png)
 
 ---
 
