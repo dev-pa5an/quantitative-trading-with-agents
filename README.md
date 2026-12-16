@@ -4,6 +4,10 @@
 
 > **Important:** Quantara is a simulated research and decision-support prototype. It never places live brokerage orders or executes trades without explicit human confirmation.
 
+## Dashboard Preview
+
+![Quantara Dashboard](images/dashboard.png)
+
 ---
 
 ## Why Quantara Beats Manual Research
@@ -26,6 +30,8 @@
 > *"Apple futures tumbled this morning after unseasonable frost wiped out harvest yields across Washington orchards, sending pie makers scrambling ahead of the holiday rush."*
 - **AI Entity & Ticker Resolution:** Recognizes this is **agriculture / fruit**, not **Apple Inc.** (`AAPL`).
 - **Downstream Flow:** Keeps `ticker: null` and short-circuits cleanly—no wasted market analysis, no false `AAPL` trade proposal.
+
+![Quantara Dashboard](assets/sample2.png)
 
 ---
 
@@ -64,6 +70,8 @@ Quantara never executes a `BUY` or `SELL` automatically (`requires_human_approva
 2. Click **Proceed with Trade** to execute, or **Cancel Trade** to reject:
    - **On Proceed:** `execute_trade` revalidates the proposal against current cash, shares owned, risk limits, and point-in-time market price, atomically updates `data/portfolio.csv`, and appends an `EXECUTED` record to `data/trade_history.csv`.
    - **On Cancel:** The wallet stays untouched and a `REJECTED` entry is logged to `data/trade_history.csv`.
+
+![Quantara Dashboard](assets/orderExecution.png)
 
 ---
 
