@@ -69,32 +69,92 @@ Quantara never executes a `BUY` or `SELL` automatically (`requires_human_approva
 
 ## How to Run
 
-### 1. Configure Environment (`.env`)
-Copy `.env.example` to `.env` inside `quantitative-trading-with-agents/` and fill in your credentials:
+### 1. Clone the Quantara Repository
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+git clone https://github.com/dev-pa5an/quantitative-trading-with-agents.git
+cd quantitative-trading-with-agents
+```
+
+### 2. Configure Quantara Environment
+
+Create a virtual environment and install the required dependencies.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Contents of [`.env.example`](.env.example):
-```dotenv
-# Required LLM configuration for Quantara (LiteLLM / Google ADK)
-MODEL=openai/your-model-name
-API_BASE_URL=https://your-llm-endpoint.example/v1
-LEHMUS_API_KEY=your-api-key-here
+Configure your `.env` file.
 
-# Recommended Model Choices are as follows
+Contents of [`.env.example`](.env.example):
+
+```dotenv
+# Required LLM configuration (LiteLLM / Google ADK)
 MODEL=openai/jwwqblcgkizlhxjjbkcp
 API_BASE_URL=https://api.lehmus-ai.oulu.fi/v1
+LEHMUS_API_KEY=your-api-key-here
 
 # Optional: override auto-detected sibling TradingAgents checkout (../TradingAgents)
 # TRADINGAGENTS_REPO_DIR=../TradingAgents
 # TRADINGAGENTS_PYTHON=../TradingAgents/.venv/bin/python
 ```
 
-*(Optional)* If you also want live **AI Trading (`TradingAgents`)** runs beyond the included cache in `data/ai_trading_cache/`, set up the sibling `../TradingAgents/.venv` environment; otherwise Quantara runs smoothly with CSV technicals and cached reports.
+**Important:** Quantara works independently using CSV-based technical indicators and cached AI trading reports in `data/ai_trading_cache/`. The following TradingAgents setup is optional and only required if you want to run live AI trading scenarios.
+
+### 3. (Optional) Set Up TradingAgents for Live AI Trading
+
+If you want to explore live AI trading scenarios, clone the TradingAgents repository alongside Quantara.
+
+From the parent directory:
+
+```bash
+cd ..
+git clone https://github.com/TauricResearch/TradingAgents.git
+cd TradingAgents
+```
+
+Set up its Python environment and install its dependencies according to the [TradingAgents repository instructions](https://github.com/TauricResearch/TradingAgents).
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+```
+
+Create a separate `.env` file inside the `TradingAgents/` directory and configure your credentials (the following models have been tested):
+
+```dotenv
+TRADINGAGENTS_LLM_PROVIDER=openai_compatible
+TRADINGAGENTS_LLM_BACKEND_URL=https://api.nano-gpt.com/api/v1
+OPENAI_COMPATIBLE_API_KEY=your-api-key
+
+# Pick tool-calling-capable model IDs
+# Available models: https://api.nano-gpt.com/api/v1/models
+TRADINGAGENTS_QUICK_THINK_LLM=openai/gpt-4o-mini
+TRADINGAGENTS_DEEP_THINK_LLM=openai/gpt-4o
+```
+
+Make sure the model IDs you select support tool calling.
+
+Once configured, the directory structure should look like this:
+
+```text
+projects/
+├── quantitative-trading-with-agents/
+│   ├── .env
+│   ├── .venv/
+│   ├── myapp.py
+│   └── ...
+│
+└── TradingAgents/
+    ├── .env
+    ├── .venv/
+    └── ...
+```
+
+Quantara automatically detects the sibling TradingAgents repository. If necessary, you can explicitly configure its location and Python interpreter using `TRADINGAGENTS_REPO_DIR` and `TRADINGAGENTS_PYTHON` in Quantara's `.env` file.
 
 ### 2. Launch the Dashboard
 From `quantitative-trading-with-agents/`:
